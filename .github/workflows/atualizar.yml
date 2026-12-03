@@ -1,0 +1,126 @@
+name: Atualizar
+
+on:
+  schedule:
+    - cron: "0 11-21 * * 1-5"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: analise
+  cancel-in-progress: false
+
+jobs:
+  verifica:
+    runs-on: ubuntu-latest
+    outputs:
+      rodar: ${{ steps.decide.outputs.rodar }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Precisa atualizar agora?
+        id: decide
+        env:
+          EVENTO: ${{ github.event_name }}
+        run: python3 projetos/portal-diretoria/painel/deve_rodar.py
+
+  atualizar:
+    needs: verifica
+    if: needs.verifica.outputs.rodar == 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - run: pip install cryptography openpyxl
+
+      - name: Coleta e auditoria
+        id: auditoria
+        continue-on-error: true
+        env:
+          CENSUS_KEY: ${{ secrets.CENSUS_KEY }}
+        run: |
+          printf '%s' "$CENSUS_KEY" > census_key.txt
+          cd projetos/portal-diretoria/painel
+          python -X utf8 atualizar_dados.py
+          python -X utf8 auditar.py --log auditoria_log.txt
+
+      - name: Auditoria não passou, volta ao dado anterior
+        if: steps.auditoria.outcome != 'success'
+        run: |
+          git checkout -- projetos/portal-diretoria/painel/dados.json
+          echo "::warning::Dados novos descartados, fica a versão anterior. Nova tentativa na próxima hora."
+
+      - name: Salva os dados
+        if: steps.auditoria.outcome == 'success'
+        run: |
+          git config user.name "analise-bot"
+          git config user.email "analise-bot@users.noreply.github.com"
+          git add projetos/portal-diretoria/painel/dados.json
+          git diff --cached --quiet || git commit -m "Dados de $(date -u +%d/%m/%Y) (auditados)"
+          git pull --rebase
+          git push
+
+      - name: Embarques dos clientes (ImportYeti)
+        continue-on-error: true
+        env:
+          PAINEL_SENHA: ${{ secrets.PAINEL_SENHA }}
+          IMPORTYETI_KEY: ${{ secrets.IMPORTYETI_KEY }}
+        run: |
+          python -X utf8 projetos/portal-diretoria/painel/importyeti.py
+          git config user.name "analise-bot"
+          git config user.email "analise-bot@users.noreply.github.com"
+          git add projetos/portal-diretoria/painel/historico.enc
+          git diff --cached --quiet || git commit -m "Embarques de $(TZ=America/Sao_Paulo date +%d/%m/%Y)"
+          git pull --rebase
+          git push
+
+      - name: Monitor de clientes
+        env:
+          PAINEL_SENHA: ${{ secrets.PAINEL_SENHA }}
+        run: python -X utf8 projetos/portal-diretoria/painel/monitor.py avaliar
+
+      - name: Monta a página
+        env:
+          PAINEL_SENHA: ${{ secrets.PAINEL_SENHA }}
+        run: |
+          mkdir -p _site
+          python -X utf8 projetos/portal-diretoria/painel/construir_trava.py _site/index.html
+          rm -f census_key.txt
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - name: Publica
+        id: publica
+        continue-on-error: true
+        uses: actions/deploy-pages@v4
+
+      - name: Espera antes de tentar publicar de novo
+        if: steps.publica.outcome == 'failure'
+        run: sleep 90
+
+      - name: Publica (segunda tentativa)
+        id: publica2
+        if: steps.publica.outcome == 'failure'
+        uses: actions/deploy-pages@v4
+
+      - name: Marca o dia como concluído
+        if: steps.auditoria.outcome == 'success' && (steps.publica.outcome == 'success' || steps.publica2.outcome == 'success')
+        run: |
+          git config user.name "analise-bot"
+          git config user.email "analise-bot@users.noreply.github.com"
+          python3 projetos/portal-diretoria/painel/deve_rodar.py marcar
+          git add projetos/portal-diretoria/painel/publicado.json
+          git diff --cached --quiet || git commit -m "Publicado em $(TZ=America/Sao_Paulo date +%d/%m/%Y)"
+          git pull --rebase
+          git push
