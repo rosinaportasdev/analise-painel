@@ -16,6 +16,7 @@ PASTA = Path(__file__).resolve().parent
 ESTADO = Path(os.environ.get("MONITOR_PASTA", PASTA))
 ROSINA = "Rosina"
 BASE_DATA = "2026-09-27"
+INICIO_SEM_BASE = "2026-10-31"
 
 AMARELO_DIAS = 45
 VERMELHO_DIAS = 60
@@ -225,6 +226,24 @@ def importar(caminho):
     print(f"{t['novos']} embarques novos | {t['repetidos']} já registrados | {t['anterioresABase']} anteriores à base | {t['invalidos']} linhas inválidas")
 
 
+def fundir_compradores(est, clientes):
+    chaves = {chave_nome(n): n for n in clientes if chave_nome(n)}
+    novos = {}
+    movidos = 0
+    for k, p in est["pares"].items():
+        f, cc = k.split("|", 1)
+        alvo = cc
+        if cc not in clientes and chave_nome(cc) in chaves:
+            alvo = chaves[chave_nome(cc)]
+            movidos += 1
+        q = novos.setdefault(chave_par(f, alvo), {"datas": [], "produto": p.get("produto", "")})
+        q["datas"] += p["datas"]
+    for p in novos.values():
+        p["datas"] = sorted(p["datas"])
+    est["pares"] = novos
+    return movidos
+
+
 def hoje_ref():
     t = os.environ.get("MONITOR_HOJE")
     return date.fromisoformat(t) if t else date.today()
@@ -248,6 +267,8 @@ def avaliar():
     def fmt(d):
         return datetime.strptime(d, "%Y-%m-%d").strftime("%d/%m/%Y")
 
+    meta = est.get("clientesMeta") or {}
+    clientes = list(clientes) + [n for n in (est.get("slugs") or {}) if n not in clientes]
     for c in clientes:
         forns = {}
         for x in e:
@@ -258,9 +279,12 @@ def avaliar():
             if cc == c:
                 forns.setdefault(f, {"base": 0, "datas": []})["datas"] = p["datas"]
         if not forns:
-            linhas_clientes.append({"nome": c, "status": "sem_dado", "motivos": ["Não localizado na fonte consultada."],
+            localizado = bool((est.get("slugs") or {}).get(c))
+            linhas_clientes.append({"nome": c, "status": "sem_mov" if localizado else "sem_dado",
+                                    "motivos": ["Sem embarques de portas desde 01/10/2026 (início da coleta)" if localizado else "Não localizado na fonte consultada."],
                                     "fornecedores": [], "participacao": None, "rosinaUltimo": None, "outrosUltimo": None})
             continue
+        tem_base = any(x[1] == c for x in e)
         total = {f: v["base"] + len(v["datas"]) for f, v in forns.items()}
         soma = sum(total.values())
         part = round(total.get(ROSINA, 0) / soma * 100) if soma and ROSINA in total else None
@@ -279,7 +303,7 @@ def avaliar():
         for f, v in forns.items():
             if f == ROSINA or chave_par(f, c) in base:
                 continue
-            if v["datas"]:
+            if v["datas"] and (tem_base or v["datas"][0] > INICIO_SEM_BASE):
                 alertas.append({"nivel": "atencao", "tipo": "novo_concorrente", "cliente": c, "fornecedor": f,
                                 "titulo": f"{c}: novo fornecedor identificado, {f}",
                                 "texto": f"Primeiro embarque em {fmt(v['datas'][0])}; {len(v['datas'])} embarque(s) desde então (contados por conhecimento de embarque, não por volume)."})
@@ -354,6 +378,19 @@ def avaliar():
                                 "rosinaUltimo": ros_ultimo, "outrosUltimo": outros_ultimo,
                                 "ult30": {"rosina": r30, "total": r30 + sum(o30.values())}})
 
+    for x in linhas_clientes:
+        m = meta.get(x["nome"], {})
+        x["origem"] = m.get("origem", "lista")
+        x["rosina12m"] = m.get("rosina12m")
+        if x["origem"] == "lista" and m.get("rosina12m") == 0 and x["status"] not in ("sem_dado",):
+            x["motivos"].append("Nenhum embarque da Rosina nos últimos 12 meses nos registros da alfândega")
+            if x["status"] in ("verde", "sem_mov"):
+                x["status"] = "amarelo"
+    for nome, m in meta.items():
+        if m.get("novoEm") and dias(m["novoEm"], hj) <= 30:
+            alertas.append({"nivel": "bom", "tipo": "cliente_novo", "cliente": nome,
+                            "titulo": f"Cliente novo da Rosina identificado: {nome}",
+                            "texto": f"Apareceu nos registros da alfândega americana recebendo portas da Rosina; entrou no monitoramento em {fmt(m['novoEm'])}."})
     conhecidos = set(comp) | {x[1] for x in e}
     conhecidos_forn = set(forn) | {x[0] for x in e}
     por_comprador, por_fornecedor = {}, {}
@@ -386,12 +423,15 @@ def avaliar():
 
     resumo = {
         "monitorados": sum(1 for x in linhas_clientes if x["status"] != "sem_dado"),
+        "semMovimento": sum(1 for x in linhas_clientes if x["status"] == "sem_mov"),
         "naoLocalizados": [x["nome"] for x in linhas_clientes if x["status"] == "sem_dado"],
         "novosConcorrentes": len({a["cliente"] for a in alertas if a["tipo"] == "novo_concorrente"}),
         "quedaParticipacao": len({a["cliente"] for a in alertas if a["tipo"] == "queda_participacao"}),
         "semEmbarque": len({a["cliente"] for a in alertas if a["tipo"] == "sem_embarque"}),
         "recuperados": len({a["cliente"] for a in alertas if a["tipo"] == "recuperado"}),
         "concorrenteMais": len({a["cliente"] for a in alertas if a["tipo"] == "concorrente_mais"}),
+        "pelosEmbarques": sum(1 for m in meta.values() if m.get("origem") == "embarques"),
+        "clientesNovos": len({a["cliente"] for a in alertas if a["tipo"] == "cliente_novo"}),
     }
     ordem = {"critico": 0, "atencao": 1, "bom": 2, "info": 3}
     alertas.sort(key=lambda a: ordem[a["nivel"]])
