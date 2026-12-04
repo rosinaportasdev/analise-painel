@@ -195,11 +195,19 @@ if us:
     CEN = "https://api.census.gov/data/timeseries/intltrade/imports/hs"
     cod = {"México": "2010", "Canadá": "1220", "Brasil": "3510", "Indonésia": "5600", "Chile": "3370",
            "China": "5700", "Vietnã": "5520", "Itália": "4759", "Malásia": "5570", "Alemanha": "4280"}
-    def serie_pais(c):
-        r = get(f"{CEN}?get=GEN_VAL_MO&I_COMMODITY=441829&time=from+{us['meses'][0]}&CTY_CODE={c}&key={k}")
-        return {x[2]: int(x[0]) for x in r[1:]}
-    tot_r = get(f"{CEN}?get=GEN_VAL_MO&I_COMMODITY=441829&time=from+{us['meses'][0]}&key={k}")
-    TT = {x[2]: int(x[0]) for x in tot_r[1:]}
+    cod.update({p["pais"]: p["codigo"] for p in us["paises"] if p.get("codigo")})
+    hts = "4418298060" if us.get("hts") == "4418.29.80.60" else "441829"
+    nivel = "&COMM_LVL=HS10" if len(hts) == 10 else ""
+    def tabela(r):
+        cab = r[0]
+        return [dict(zip(cab, x)) for x in r[1:]]
+    def serie(c, codigo=hts, lvl=nivel):
+        r = tabela(get(f"{CEN}?get=GEN_VAL_MO{lvl}&I_COMMODITY={codigo}&time=from+{us['meses'][0]}&CTY_CODE={c}&key={k}"))
+        return {x["time"]: int(x["GEN_VAL_MO"]) for x in r}
+    tot_r = tabela(get(f"{CEN}?get=GEN_VAL_MO{nivel}&I_COMMODITY={hts}&time=from+{us['meses'][0]}&key={k}"))
+    TT = {x["time"]: int(x["GEN_VAL_MO"]) for x in tot_r if x.get("CTY_CODE", "-") in ("-", None)}
+    tot6 = tabela(get(f"{CEN}?get=GEN_VAL_MO&I_COMMODITY=441829&time=from+{us['meses'][0]}&key={k}"))
+    TT6 = {x["time"]: int(x["GEN_VAL_MO"]) for x in tot6}
     itens += 1
     if max(TT) != us["ultimoMes"]:
         falhas.append(f"Census último mês: painel={us['ultimoMes']} fonte={max(TT)}")
@@ -209,10 +217,10 @@ if us:
     t12, t3u, ta3 = sum(TT[m] for m in u12), sum(TT[m] for m in u3), sum(TT[m] for m in a3u)
     confere("Census total 12m", us["total12"], t12)
     for p in us["paises"]:
-        if p["pais"] not in cod:
-            falhas.append(f"Census: sem código para auditar {p['pais']}")
+        if not p.get("codigo"):
+            falhas.append(f"Census: sem código de país para auditar {p['pais']}")
             continue
-        sp = serie_pais(cod[p["pais"]])
+        sp = serie(p["codigo"])
         v12 = sum(sp.get(m, 0) for m in u12); v3 = sum(sp.get(m, 0) for m in u3); va3 = sum(sp.get(m, 0) for m in a3u)
         confere(f"Census {p['pais']} 12m", p["v12"], v12)
         confere(f"Census {p['pais']} part 12m", p["part12"], v12 / t12 * 100, 0.006)
@@ -225,7 +233,7 @@ if us:
     confere("Census Brasil 4418.29 último mês", bh["portas441829"], B.get("441829", 0))
     confere("Census Brasil 4418.99 último mês", bh["marcenaria441899"], B.get("441899", 0))
     confere("Census Brasil 4418.21 último mês", bh["tropical441821"], B.get("441821", 0))
-    spb = serie_pais("3510")
+    spb = serie("3510", "441829", "")
     confere("Brasil 4418.29 3m (EUA)", bh["so29_3"], sum(spb.get(m, 0) for m in u3))
     confere("Brasil 4418.29 3m ano ant. (EUA)", bh["so29_3Ant"], sum(spb.get(m, 0) for m in a3u))
     confere("Brasil portas aos EUA 3m (Comex)", bh["comexEua3"], sum(E[m] for m in u3))
@@ -284,9 +292,9 @@ if pe and us:
                     confere(f"Preço {n} {ano} {linha} US$/unid.", x["pu"], round(va / qa, 2) if qa >= 1000 else None, 0.005)
 
         if n == "Todos os países":
-            confere("Preço: 3 linhas = total 4418.29 (3m)", v3, sum(TT[m] for m in u3p))
+            confere("Preço: 3 linhas = total 4418.29 (3m)", v3, sum(TT6[m] for m in u3p))
         else:
-            sp6 = serie_pais(cod[n])
+            sp6 = serie(cod[n], "441829", "")
             confere(f"Preço {n}: 3 linhas = total 4418.29 (3m)", v3, sum(sp6.get(m, 0) for m in u3p))
         ks = "todos" if n == "Todos os países" else n
         if ks in pe["series"]:

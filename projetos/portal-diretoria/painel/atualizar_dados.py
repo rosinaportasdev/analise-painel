@@ -195,6 +195,7 @@ def coletar_comex(hoje: date):
 
 CENSUS_URL = "https://api.census.gov/data/timeseries/intltrade/imports/hs"
 HS_EUA = "441829"
+LINHA_PRINCIPAL = "4418298060"
 NOMES_PT = {
     "MEXICO": "México", "CANADA": "Canadá", "BRAZIL": "Brasil", "INDONESIA": "Indonésia",
     "CHILE": "Chile", "CHINA": "China", "VIETNAM": "Vietnã", "ITALY": "Itália", "MALAYSIA": "Malásia",
@@ -231,18 +232,19 @@ def coletar_census(hoje: date):
     k = chave_census()
     if not k:
         raise RuntimeError("chave do Census não encontrada (census_key.txt)")
-    rows = census(f"get=CTY_CODE,CTY_NAME,GEN_VAL_MO&I_COMMODITY={HS_EUA}&time=from+{INICIO_COMEX}", k)
+    rows = census(f"get=CTY_CODE,CTY_NAME,GEN_VAL_MO&COMM_LVL=HS10&I_COMMODITY={LINHA_PRINCIPAL}&time=from+{INICIO_COMEX}", k)
     meses = sorted({r["time"] for r in rows})
     ultimo = meses[-1]
     total = {r["time"]: int(r["GEN_VAL_MO"]) for r in rows if r["CTY_CODE"] == "-"}
 
-    por = {}
+    por, codigos = {}, {}
     for r in rows:
         c = r["CTY_CODE"]
         if not eh_pais(c):
             continue
         nome = NOMES_PT.get(r["CTY_NAME"], r["CTY_NAME"].title())
         por.setdefault(nome, {})[r["time"]] = int(r["GEN_VAL_MO"])
+        codigos[nome] = c
 
     u12 = [desloca(ultimo, -i) for i in range(12)]
     u3 = [desloca(ultimo, -i) for i in range(3)]
@@ -254,7 +256,7 @@ def coletar_census(hoje: date):
     for nome, sr in por.items():
         v12 = sum(sr.get(m, 0) for m in u12)
         v3, va3 = sum(sr.get(m, 0) for m in u3), sum(sr.get(m, 0) for m in a3)
-        paises.append({"pais": nome, "v12": v12, "part12": round(v12 / t12 * 100, 2),
+        paises.append({"pais": nome, "codigo": codigos[nome], "v12": v12, "part12": round(v12 / t12 * 100, 2),
                        "v3": v3, "part3": round(v3 / t3 * 100, 2), "part3Ant": round(va3 / ta3 * 100, 2),
                        "dpp": round(v3 / t3 * 100 - va3 / ta3 * 100, 2),
                        "serie": [sr.get(m, 0) for m in meses]})
@@ -268,7 +270,7 @@ def coletar_census(hoje: date):
     so29_3 = sum(int(r["GEN_VAL_MO"]) for r in br if r["time"] in u3 and r["I_COMMODITY"] == "441829")
     so29_3a = sum(int(r["GEN_VAL_MO"]) for r in br if r["time"] in a3 and r["I_COMMODITY"] == "441829")
     return {
-        "ultimoMes": ultimo, "meses": meses, "total": [total.get(m, 0) for m in meses],
+        "hts": "4418.29.80.60", "ultimoMes": ultimo, "meses": meses, "total": [total.get(m, 0) for m in meses],
         "janela3": sorted(u3), "total12": t12, "total3": t3,
         "paises": top, "outros12": outros12,
         "brasilHs": {"mes": ultimo, "portas441829": ult_mes.get("441829", 0),
@@ -278,7 +280,6 @@ def coletar_census(hoje: date):
     }
 
 
-LINHA_PRINCIPAL = "4418298060"
 PAISES_ANO = ("Canadá", "Brasil", "Chile")
 
 
@@ -531,10 +532,10 @@ def gerar_alertas(cambio, cx, anterior, us=None, constr=None):
             br = next((p for p in us["paises"] if p["pais"] == "Brasil"), None)
             al.append({"nivel": "info", "area": "Concorrência",
                        "titulo": f"Saíram as compras americanas de {mes_nome(us['ultimoMes'])}",
-                       "texto": f"Os EUA compraram {fmt_usd_mi(us['total'][-1])} em portas de todos os países"
+                       "texto": f"Os EUA compraram {fmt_usd_mi(us['total'][-1])} em portas (HTS 4418.29.80.60) de todos os países"
                                 + (f"; do Brasil, {fmt_usd_mi(br['serie'][-1])}." if br else ".")})
         for p in us["paises"]:
-            janela = (f"Tinha {fmt_p(p['part3Ant'])} das compras americanas de portas; agora tem {fmt_p(p['part3'])} "
+            janela = (f"Tinha {fmt_p(p['part3Ant'])} das compras americanas de portas (HTS 4418.29.80.60); agora tem {fmt_p(p['part3'])} "
                       f"(últimos 3 meses comparados com os mesmos meses do ano passado).")
             if p["pais"] == "Brasil" and p["dpp"] <= -3:
                 bh = us.get("brasilHs") or {}
@@ -544,11 +545,11 @@ def gerar_alertas(cambio, cx, anterior, us=None, constr=None):
                              f"{fmt_abs(bh['varComex3'])} nos mesmos meses. Parte da perda de participação é só porque "
                              f"os EUA registraram menos das nossas portas como \"porta\".")
                 al.append({"nivel": "atencao", "area": "Concorrência",
-                           "titulo": f"Brasil perde espaço nos EUA: {fmt_pp(p['dpp'])} pontos a menos",
+                           "titulo": f"Brasil perde espaço nos EUA em portas (4418.29.80.60): {fmt_pp(p['dpp'])} pontos a menos",
                            "texto": janela + extra})
             elif p["pais"] != "Brasil" and p["dpp"] >= 3:
                 al.append({"nivel": "atencao", "area": "Concorrência",
-                           "titulo": f"{p['pais']} ganha espaço nos EUA: {fmt_pp(p['dpp'])} pontos a mais",
+                           "titulo": f"{p['pais']} ganha espaço nos EUA em portas (4418.29.80.60): {fmt_pp(p['dpp'])} pontos a mais",
                            "texto": janela})
     if constr:
         ci = constr["ind"]["iniciosUni"]
@@ -671,7 +672,7 @@ def main():
         "fontes": [
             {"nome": "Câmbio: Banco Central, PTAX de fechamento", "url": "https://www.bcb.gov.br/estabilidadefinanceira/historicocotacoes"},
             {"nome": "Exportações: Comex Stat (MDIC), NCM 4418.29.00", "url": "https://comexstat.mdic.gov.br/"},
-            {"nome": "Importações dos EUA por origem: U.S. Census Bureau, HS 4418.29", "url": "https://www.census.gov/foreign-trade/data/index.html"},
+            {"nome": "Importações dos EUA por origem: U.S. Census Bureau, HTS 4418.29.80.60", "url": "https://www.census.gov/foreign-trade/data/index.html"},
             {"nome": "Preço por unidade: Census, valor e quantidade das linhas HTS 4418.29.40.00, 4418.29.80.30 e 4418.29.80.60", "url": "https://hts.usitc.gov/search?query=4418.29"},
             {"nome": "Definição do valor (customs value, sem tarifa, frete e seguro): Census", "url": "https://www.census.gov/foreign-trade/reference/definitions/index.html"},
             {"nome": "Construção de casas nos EUA: Census/HUD, New Residential Construction", "url": "https://www.census.gov/construction/nrc/index.html"},
