@@ -94,6 +94,7 @@ jobs:
         run: |
           mkdir -p _site
           python -X utf8 projetos/portal-diretoria/painel/construir_trava.py _site/index.html
+          cp projetos/portal-diretoria/painel/pwa/* _site/
           rm -f census_key.txt
 
       - uses: actions/upload-pages-artifact@v3

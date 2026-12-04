@@ -26,6 +26,17 @@ if len(sys.argv) > 2 and sys.argv[2] == "--cifrar-fonte":
 
 html = abrir_fonte()
 
+PWA = """<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#00552b">
+<link rel="icon" href="favicon.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Análise">
+"""
+html = PWA + html
+
 dados = (PAINEL / "dados.json").read_text(encoding="utf8")
 json.loads(dados)
 
@@ -48,6 +59,7 @@ b64 = lambda b: base64.b64encode(b).decode()
 
 pagina = """<meta charset="utf-8">
 <title>Análise</title>
+%PWA%
 <meta name="claude:viewport-fit-sides" content="cover">
 <style>
 :root { --bg:#f2f4f7; --card:#fff; --ink:#1b2533; --muted:#6b7686; --line:#e2e6ec; --brand:#14365d; --accent:#1a5fb4; --crit:#b3261e; }
@@ -56,7 +68,8 @@ pagina = """<meta charset="utf-8">
 * { box-sizing: border-box; }
 body { background: var(--bg); color: var(--ink); font: 15px/1.5 "Segoe UI", Roboto, Arial, sans-serif; min-height: 100vh; display: grid; place-items: center; padding-block: 24px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
 main { width: min(380px, 100%); background: var(--card); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
-header { background: var(--brand); color: #fff; padding: 18px 20px; }
+header { background: var(--brand); color: #fff; padding: 18px 20px; display: flex; align-items: center; }
+header img { width: 34px; height: 34px; border-radius: 6px; margin-right: 12px; }
 header b { font-size: 1.1rem; font-weight: 700; padding-right: 12px; margin-right: 12px; border-right: 1px solid rgba(255,255,255,.35); }
 header span { font-weight: 500; font-size: 1.1rem; }
 form { display: grid; gap: 12px; padding: 20px; }
@@ -69,7 +82,7 @@ button[disabled] { opacity: .6; cursor: wait; }
 #erro { color: var(--crit); font-size: .9rem; min-height: 1.3em; }
 </style>
 <main id="caixa">
-  <header><b>Rosina Portas</b><span>Análise</span></header>
+  <header><img src="icon-192.png" alt=""><b>Rosina Portas</b><span>Análise</span></header>
   <form id="f">
     <label for="senha">Senha de acesso</label>
     <input id="senha" type="password" autocomplete="current-password" autofocus required>
@@ -80,6 +93,7 @@ button[disabled] { opacity: .6; cursor: wait; }
 <script>
 (function () {
   "use strict";
+  if ("serviceWorker" in navigator) { navigator.serviceWorker.register("sw.js").catch(() => {}); }
   const P = %PAYLOAD%;
   const bin = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
   const erro = document.getElementById("erro"), ok = document.getElementById("ok"), campo = document.getElementById("senha");
@@ -116,7 +130,7 @@ button[disabled] { opacity: .6; cursor: wait; }
   try { const salva = localStorage.getItem("analise-acesso"); if (salva) tentar(salva, false).then(c => { if (!c) { try { localStorage.removeItem("analise-acesso"); } catch (e) {} } }); } catch (e) {}
 })();
 </script>
-""".replace("%PAYLOAD%", json.dumps({"s": b64(salt), "i": b64(iv), "n": ITER, "c": b64(cifrado)}))
+""".replace("%PWA%", PWA).replace("%PAYLOAD%", json.dumps({"s": b64(salt), "i": b64(iv), "n": ITER, "c": b64(cifrado)}))
 
 open(SAIDA, "w", encoding="utf8").write(pagina)
 print("ok", len(pagina) // 1024, "KB")
