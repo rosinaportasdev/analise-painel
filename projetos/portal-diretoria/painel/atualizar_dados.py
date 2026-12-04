@@ -673,7 +673,7 @@ def main():
             {"nome": "Câmbio: Banco Central, PTAX de fechamento", "url": "https://www.bcb.gov.br/estabilidadefinanceira/historicocotacoes"},
             {"nome": "Exportações: Comex Stat (MDIC), NCM 4418.29.00", "url": "https://comexstat.mdic.gov.br/"},
             {"nome": "Importações dos EUA por origem: U.S. Census Bureau, HTS 4418.29.80.60", "url": "https://www.census.gov/foreign-trade/data/index.html"},
-            {"nome": "Preço por unidade: Census, valor e quantidade das linhas HTS 4418.29.40.00, 4418.29.80.30 e 4418.29.80.60", "url": "https://hts.usitc.gov/search?query=4418.29"},
+            {"nome": "Preço por unidade: Census, valor e quantidade da linha HTS 4418.29.80.60", "url": "https://hts.usitc.gov/search?query=4418.29"},
             {"nome": "Definição do valor (customs value, sem tarifa, frete e seguro): Census", "url": "https://www.census.gov/foreign-trade/reference/definitions/index.html"},
             {"nome": "Construção de casas nos EUA: Census/HUD, New Residential Construction", "url": "https://www.census.gov/construction/nrc/index.html"},
             {"nome": "Portos de embarque: Comex Stat, campo URF (URF de embarque)", "url": "https://www.gov.br/mdic/pt-br/assuntos/comercio-exterior/estatisticas/base-de-dados-bruta"},

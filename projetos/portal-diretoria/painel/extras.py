@@ -86,9 +86,9 @@ def alertas_tarifas(vig, anterior):
 
 def coletar_tarifa_basica():
     linhas = json.loads(_get(HTS))
-    achada = next((x for x in linhas if x["htsno"] == "4418.29.40.00"), None)
+    achada = next((x for x in linhas if x["htsno"] == "4418.29.80"), None)
     if not achada or not achada["general"].endswith("%"):
-        raise RuntimeError("linha 4418.29.40.00 não encontrada na tabela do USITC")
+        raise RuntimeError("linha 4418.29.80 não encontrada na tabela do USITC")
     return {"htsno": achada["htsno"], "geral": float(achada["general"].rstrip("%")),
             "especial": achada["special"], "consultadoEm": datetime.now(timezone.utc).isoformat(timespec="seconds")}
 
@@ -98,4 +98,4 @@ def alertas_tarifa_basica(tb, esperada):
         return []
     return [{"nivel": "critico", "area": "Tarifas",
              "titulo": f"A tarifa normal dos EUA para portas mudou para {str(tb['geral']).replace('.', ',')}%",
-             "texto": f"O painel usa {str(esperada).replace('.', ',')}%. Confira a tabela do USITC (HTS 4418.29.40.00) e atualize o quadro de tarifas."}]
+             "texto": f"O painel usa {str(esperada).replace('.', ',')}%. Confira a tabela do USITC (HTS 4418.29.80, que abrange a 4418.29.80.60) e atualize o quadro de tarifas."}]

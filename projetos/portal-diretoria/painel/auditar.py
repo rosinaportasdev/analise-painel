@@ -407,8 +407,8 @@ if D.get("tarifaBasica"):
         linhas = None
         etapa(f"  USITC não respondeu ({type(e).__name__}); a tarifa normal fica com a última conferência")
     if linhas is not None:
-        f = next((x for x in linhas if x["htsno"] == "4418.29.40.00"), {})
-        confere("USITC tarifa normal 4418.29.40.00", tb["geral"], float(f.get("general", "x").rstrip("%")) if f.get("general", "").endswith("%") else None, 1e-9)
+        f = next((x for x in linhas if x["htsno"] == "4418.29.80"), {})
+        confere("USITC tarifa normal 4418.29.80", tb["geral"], float(f.get("general", "x").rstrip("%")) if f.get("general", "").endswith("%") else None, 1e-9)
         confere("USITC tarifa especial (acordos)", tb["especial"] == f.get("special"), True)
 
 if PELO_ARQUIVO:
