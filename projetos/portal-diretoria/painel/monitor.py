@@ -383,7 +383,8 @@ def avaliar():
         x["origem"] = m.get("origem", "lista")
         x["rosina12m"] = m.get("rosina12m")
         if x["origem"] == "lista" and m.get("rosina12m") == 0 and x["status"] not in ("sem_dado",):
-            x["motivos"].append("Nenhum embarque da Rosina nos últimos 12 meses nos registros da alfândega")
+            x["motivos"].append("Nenhum embarque da Rosina nos últimos 12 meses nos registros da alfândega"
+                                + ("; cliente confirmado pela Rosina, pode comprar por outro nome ou agente" if m.get("confirmado") else ""))
             if x["status"] in ("verde", "sem_mov"):
                 x["status"] = "amarelo"
     for nome, m in meta.items():
