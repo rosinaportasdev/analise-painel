@@ -23,7 +23,7 @@ MOEDAS = [
 ]
 
 
-TARIFAS_CONFERIDAS_EM = "2026-10-02"
+TARIFAS_CONFERIDAS_EM = "2026-12-08"
 TARIFA_NORMAL_EUA = 4.8
 TARIFAS_EUA = [
     {"origem": "Brasil", "tarifa": 42.3,
